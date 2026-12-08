@@ -111,7 +111,9 @@ document.addEventListener("DOMContentLoaded", () => {
         return Number.isInteger(page) && page >= 1 && page <= totalPages ? page : null;
     }
 
-    const requestedPage = validPage(new URLSearchParams(window.location.search).get("page"));
+    const query = new URLSearchParams(window.location.search);
+    const requestedPage = validPage(query.get("page"));
+    const tmfCoverEntry = query.get("tmf") === "1" && requestedPage === 1;
 
     function getSavedPage() {
         try {
@@ -122,12 +124,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function saveCurrentPage(page) {
+        // Dans TMF, afficher la couverture ne remplace jamais le marque-page.
+        if (tmfCoverEntry && (page === 1 || !readerView?.classList.contains("active"))) return;
         try {
             localStorage.setItem("aetheris_ch1_page", String(page));
         } catch {
             // La lecture reste disponible quand le stockage du navigateur est bloqué.
         }
-        if (readerView?.classList.contains("active")) {
+        if (!tmfCoverEntry && readerView?.classList.contains("active")) {
             const url = new URL(window.location.href);
             url.searchParams.set("page", String(page));
             window.history.replaceState(null, "", url);
@@ -212,6 +216,24 @@ document.addEventListener("DOMContentLoaded", () => {
                 goToPage(currentPage + 1);
             }
         });
+        const savedPage = tmfCoverEntry && page === 1 ? getSavedPage() : 1;
+        if (savedPage > 1) {
+            const resume = document.createElement("button");
+            resume.type = "button";
+            resume.className = "btn-icon";
+            resume.textContent = "Reprendre la lecture";
+            resume.setAttribute("aria-label", `Reprendre la lecture à la page ${savedPage}`);
+            resume.title = `Page ${savedPage}`;
+            resume.addEventListener("click", () => {
+                goToPage(savedPage);
+            });
+            const resumePanel = document.createElement("div");
+            resumePanel.className = "chapter-end";
+            const position = document.createElement("p");
+            position.textContent = `Dernière page lue : ${savedPage} / ${totalPages}`;
+            resumePanel.append(position, resume);
+            mangaContainer.appendChild(resumePanel);
+        }
         mangaContainer.appendChild(img);
         if (page === totalPages) appendChapterEnd();
         updatePageControls();
@@ -276,7 +298,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.querySelectorAll('[data-target="reader"]').forEach(element => {
         element.addEventListener("click", () => {
-            currentPage = getSavedPage();
+            if (tmfCoverEntry) {
+                isWebtoonMode = false;
+                currentPage = 1;
+            } else {
+                currentPage = getSavedPage();
+            }
             updateReaderMode();
             if (audio && audio.paused) {
                 audio.play().catch(error => console.log("Lecture audio bloquée par le navigateur : ", error));
